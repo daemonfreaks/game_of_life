@@ -31,10 +31,22 @@ Controls
 Development Setup
 -----------------
 
-Install the development dependencies from ``pyproject.toml``.
+In the devcontainer, the project creates ``.venv`` automatically on first
+startup and uses it for the terminal, Python extension, and development tools.
 
 .. code-block:: console
 
+   # Rebuild the container, then use Python from .venv
+   python --version
+   pip --version
+
+For a local setup outside the devcontainer, create a virtual environment first
+and install the development dependencies from ``pyproject.toml``.
+
+.. code-block:: console
+
+   python -m venv .venv
+   source .venv/bin/activate
    python -m pip install --upgrade pip
    python -m pip install --group dev
 
@@ -92,10 +104,16 @@ Pythonで実装したシンプルな端末版の `ライフゲーム`_ です。
 開発環境
 --------
 
+devcontainer では初回起動時に ``.venv`` が自動作成され、ターミナルと
+Python拡張がその環境を使います。
+
+ローカルで実行する場合は、まず仮想環境を作成してから
 ``pyproject.toml`` に定義されている開発用依存関係をインストールします。
 
 .. code-block:: console
 
+   python -m venv .venv
+   source .venv/bin/activate
    python -m pip install --upgrade pip
    python -m pip install --group dev
 

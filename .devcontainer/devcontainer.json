@@ -10,10 +10,17 @@
   ],
 
   "containerEnv": {"SHELL": "/bin/zsh"},
+  "remoteEnv": {
+    "PATH": "${containerWorkspaceFolder}/.venv/bin:${containerEnv:PATH}",
+    "VIRTUAL_ENV": "${containerWorkspaceFolder}/.venv"
+  },
   "postCreateCommand": "/bin/bash .devcontainer/postCreateCommand.sh",
 
   "customizations": {
     "vscode":{
+      "settings": {
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python"
+      },
       "extensions": [
         "ms-python.python",
         "ms-python.debugpy",
