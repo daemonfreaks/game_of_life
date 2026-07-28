@@ -2,11 +2,19 @@
 An unit test module of game_of_life.py
 """
 
+import curses
 import unittest.mock
 
 from pytest_mock import MockerFixture
 
-from game_of_life import BaseUI, Controller, LifeCell, Universe, build_random_pattern
+from game_of_life import (
+    BaseUI,
+    Controller,
+    CursesUI,
+    LifeCell,
+    Universe,
+    build_random_pattern,
+)
 
 
 def dump_universe(universe: Universe) -> list[list[bool]]:
@@ -19,6 +27,7 @@ def dump_universe(universe: Universe) -> list[list[bool]]:
     """
     snapshot = universe.get_snapshot()
     return [list(row) for row in snapshot.rows]
+
 
 def test_build_random_pattern() -> None:
     """ランダムパターンの生成テスト"""
@@ -51,6 +60,117 @@ class TestLifeCell:
         assert not cell.next_alive
         cell.compute_next_state(4)
         assert not cell.next_alive
+
+
+class TestCursesUI:
+    """CursesUIのテストクラス"""
+
+    def _create_ui(
+        self, mocker: MockerFixture, show_generation_counter: bool = False
+    ) -> tuple[CursesUI, unittest.mock.MagicMock]:
+        """cursesをモックしたCursesUIを生成する。"""
+        stdscr = unittest.mock.MagicMock()
+        mocker.patch("game_of_life.curses.initscr", return_value=stdscr)
+        mocker.patch("game_of_life.curses.noecho")
+        mocker.patch("game_of_life.curses.cbreak")
+        return CursesUI(show_generation_counter), stdscr
+
+    def test_init_configures_curses(self, mocker: MockerFixture) -> None:
+        """cursesと画面の初期設定を行うこと"""
+        stdscr = unittest.mock.MagicMock()
+        initscr = mocker.patch("game_of_life.curses.initscr", return_value=stdscr)
+        noecho = mocker.patch("game_of_life.curses.noecho")
+        cbreak = mocker.patch("game_of_life.curses.cbreak")
+
+        ui = CursesUI(show_generation_counter=True)
+
+        assert ui.show_generation_counter
+        assert ui.stdscr is stdscr
+        initscr.assert_called_once_with()
+        noecho.assert_called_once_with()
+        cbreak.assert_called_once_with()
+        stdscr.keypad.assert_called_once_with(True)
+        stdscr.nodelay.assert_called_once_with(True)
+
+    def test_render_draws_board_without_generation_counter(
+        self, mocker: MockerFixture
+    ) -> None:
+        """世代カウンターなしで盤面を描画すること"""
+        ui, stdscr = self._create_ui(mocker)
+        universe = Universe()
+        universe.build_grid([[True, False], [False, True]])
+
+        ui.render(3, universe.get_snapshot())
+
+        stdscr.addstr.assert_called_once_with(0, 0, "0 . \n. 0 \n")
+        stdscr.refresh.assert_called_once_with()
+
+    def test_render_draws_board_with_generation_counter(
+        self, mocker: MockerFixture
+    ) -> None:
+        """世代カウンターと盤面を描画すること"""
+        ui, stdscr = self._create_ui(mocker, show_generation_counter=True)
+        universe = Universe()
+        universe.build_grid([[True]])
+
+        ui.render(3, universe.get_snapshot())
+
+        assert stdscr.addstr.call_args_list == [
+            unittest.mock.call(0, 0, "Generation: 3\n"),
+            unittest.mock.call(1, 0, "0 \n"),
+        ]
+        stdscr.refresh.assert_called_once_with()
+
+    def test_poll_key_sets_events_and_resets_previous_event(
+        self, mocker: MockerFixture
+    ) -> None:
+        """入力に対応するイベントだけを設定すること"""
+        ui, stdscr = self._create_ui(mocker)
+        key_events = [
+            (curses.KEY_UP, (True, False, False, False)),
+            (curses.KEY_DOWN, (False, True, False, False)),
+            (ord("r"), (False, False, True, False)),
+            (ord("q"), (False, False, False, True)),
+        ]
+
+        for key, expected_events in key_events:
+            stdscr.getch.return_value = key
+            ui.event.speed_up = True
+            ui.event.speed_down = True
+            ui.event.toggle_random_cell = True
+            ui.event.quit = True
+
+            ui.poll_key()
+
+            assert (
+                ui.event.speed_up,
+                ui.event.speed_down,
+                ui.event.toggle_random_cell,
+                ui.event.quit,
+            ) == expected_events
+
+        stdscr.getch.return_value = -1
+        ui.event.quit = True
+        ui.poll_key()
+        assert not ui.event.speed_up
+        assert not ui.event.speed_down
+        assert not ui.event.toggle_random_cell
+        assert not ui.event.quit
+
+    def test_finalize_restores_curses_settings(self, mocker: MockerFixture) -> None:
+        """cursesの設定を元に戻すこと"""
+        ui, stdscr = self._create_ui(mocker)
+        nocbreak = mocker.patch("game_of_life.curses.nocbreak")
+        echo = mocker.patch("game_of_life.curses.echo")
+        endwin = mocker.patch("game_of_life.curses.endwin")
+
+        ui.finalize()
+
+        nocbreak.assert_called_once_with()
+        stdscr.nodelay.assert_called_with(False)
+        stdscr.keypad.assert_called_with(False)
+        echo.assert_called_once_with()
+        endwin.assert_called_once_with()
 
 
 class TestUniverse:
